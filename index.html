@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>did-jwt — one composite signer/verifier, three algorithms</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --fg: light-dark(#1b1b1f, #e6e6ea);
+        --muted: light-dark(#5b5b66, #a0a0ac);
+        --line: light-dark(#d9d9e0, #34343c);
+        --panel: light-dark(#f6f6f9, #1c1c22);
+        --panel2: light-dark(#eeeef3, #232329);
+        --accent: light-dark(#2f6df0, #6f9bff);
+        --ok: light-dark(#147a3d, #4cc97e);
+        --bad: light-dark(#bb2222, #ff7a7a);
+        --warn: light-dark(#8a6d00, #e6c34d);
+      }
+      * { box-sizing: border-box; }
+      body {
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+        max-width: 1020px; margin: 2rem auto; padding: 0 1rem; line-height: 1.55; color: var(--fg);
+      }
+      code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+      h2 { font-size: 1rem; margin: 0; }
+      h3 { font-size: 0.9rem; margin: 0 0 0.4rem; }
+      p.lede { color: var(--muted); margin-top: 0; }
+      a { color: var(--accent); }
+      .card { border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.1rem; margin: 0.85rem 0; background: var(--panel); }
+      .toolbar { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+      button {
+        font: inherit; font-weight: 600; padding: 0.5rem 0.9rem; border-radius: 9px;
+        border: 1px solid var(--line); background: var(--panel2); color: var(--fg); cursor: pointer;
+      }
+      button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+      button:disabled { opacity: 0.4; cursor: not-allowed; }
+      button.primary { background: var(--accent); color: white; border-color: var(--accent); }
+      button.ghost { font-weight: 500; color: var(--muted); }
+      .desc { color: var(--muted); font-size: 0.92rem; margin: 0.15rem 0 0.5rem; }
+      .call {
+        display: block; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px;
+        padding: 0.45rem 0.6rem; font-size: 0.82rem; white-space: pre-wrap; word-break: break-word; margin-bottom: 0.6rem;
+      }
+      .grid3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 0.8rem; }
+      .tile { border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; background: var(--panel2); }
+      .kv { display: grid; grid-template-columns: max-content 1fr; gap: 0.15rem 0.8rem; font-size: 0.8rem; }
+      .kv .k { color: var(--muted); }
+      .kv span { word-break: break-all; }
+      details { margin-top: 0.4rem; }
+      summary { cursor: pointer; color: var(--accent); font-size: 0.85rem; }
+      pre { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem; overflow: auto; font-size: 0.78rem; margin: 0.4rem 0; }
+      .flags { display: flex; gap: 0.4rem; flex-wrap: wrap; margin: 0.3rem 0; }
+      .flag { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+      .flag.on { color: white; background: var(--ok); border-color: var(--ok); }
+      .seg { padding: 0.15rem 0.3rem; border-radius: 4px; }
+      .seg-h { background: light-dark(#ffe9c7, #4a3a16); }
+      .seg-p { background: light-dark(#d6ecff, #16334a); }
+      .seg-s { background: light-dark(#ffd6e0, #4a1626); }
+      .jwt-raw { font-size: 0.74rem; word-break: break-all; }
+      .ok { color: var(--ok); } .bad { color: var(--bad); } .warn { color: var(--warn); }
+      .step-out {
+        font-size: 0.82rem; margin-top: 0.6rem; padding-left: 0.7rem; border-left: 3px solid var(--line);
+        white-space: pre-wrap; word-break: break-word; display: none;
+      }
+      .step-out.show { display: block; }
+      #log { font-size: 0.78rem; white-space: pre-wrap; word-break: break-all; max-height: 40vh; overflow: auto; }
+      .empty { color: var(--muted); font-style: italic; }
+    </style>
+    <script type="module" crossorigin src="/did-jwt-modular-demo/assets/index-BC8lc3cg.js"></script>
+    <link rel="modulepreload" crossorigin href="/did-jwt-modular-demo/assets/did-jwk-resolver-C0o0QoGw.js">
+  </head>
+  <body>
+    <h1>One composite signer/verifier, three algorithms</h1>
+    <p class="lede">
+      A single <code>CompositeSigner</code> and a single <code>CompositeVerifier</code> serve
+      <strong>EdDSA</strong> (did-jwt's built-in <code>SoftwareSigner</code>),
+      <strong>EIP712</strong> (Ethereum wallet typed-data, external module), and
+      <strong>WebAuthn</strong> (passkey, external module) — dispatched by JWT <code>alg</code>.
+      The passkey-only deep dive (presentations, replay, device binding) lives on the
+      <a href="/passkey.html">passkey page</a>.
+    </p>
+
+    <!-- The composite pair -->
+    <div class="card">
+      <h2>The composite pair</h2>
+      <p class="desc">Algorithms currently registered on the two shared instances. Registering a module adds its algs; nothing else in the page changes.</p>
+      <div class="kv">
+        <span class="k mono">compositeSigner.supportedAlgorithms()</span><span class="flags" id="signer-algs"></span>
+        <span class="k mono">compositeVerifier.supportedAlgorithms()</span><span class="flags" id="verifier-algs"></span>
+      </div>
+    </div>
+
+    <!-- Identities -->
+    <div class="card">
+      <h2>Identities</h2>
+      <p class="desc">Three independent issuers, one per algorithm module. The Ed25519 key is generated in-page on load; the EIP-712 identity is your connected MetaMask account (it signs the typed data and its <code>did:ethr</code> resolves through MetaMask's provider); the passkey persists in the authenticator.</p>
+      <div class="grid3">
+        <div class="tile">
+          <h3>EdDSA — software key</h3>
+          <div id="id-eddsa"></div>
+        </div>
+        <div class="tile">
+          <h3>EIP712 — MetaMask wallet</h3>
+          <div id="id-eip712"></div>
+          <div style="margin-top: 0.5rem;"><button id="btn-connect-eip712" class="primary">Connect MetaMask</button></div>
+        </div>
+        <div class="tile">
+          <h3>WebAuthn — passkey</h3>
+          <div id="id-webauthn"></div>
+          <div style="margin-top: 0.5rem;"><button id="btn-register" class="primary">Register passkey</button></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sign -->
+    <div class="card">
+      <h2>Sign</h2>
+      <p class="desc">Every button calls the same API with the same signer instance — only <code>alg</code> (and the issuer DID) differ.</p>
+      <code class="call">createJWT(payload, { issuer, signer: compositeSigner, alg })</code>
+      <div class="toolbar">
+        <button id="btn-sign-EdDSA">Sign with EdDSA</button>
+        <button id="btn-sign-EIP712" disabled>Sign with EIP712</button>
+        <button id="btn-sign-WebAuthn" disabled>Sign with WebAuthn</button>
+      </div>
+      <div class="grid3" style="margin-top: 0.8rem;">
+        <div class="tile"><h3>EdDSA JWT</h3><div id="row-EdDSA"></div></div>
+        <div class="tile"><h3>EIP712 JWT</h3><div id="row-EIP712"></div></div>
+        <div class="tile"><h3>WebAuthn JWT</h3><div id="row-WebAuthn"></div></div>
+      </div>
+    </div>
+
+    <!-- Verify -->
+    <div class="card">
+      <h2>Verify</h2>
+      <p class="desc">
+        The shared <code>CompositeVerifier</code> dispatches each JWT to the module registered for its <code>alg</code>.
+        The <em>software-only</em> button is the negative control: a bare <code>SoftwareVerifier</code> still verifies EdDSA
+        but cannot handle the external algorithms. <em>Domain policy</em> pins the EIP-712 module to a different application
+        domain, rejecting an otherwise-valid signature. <em>Tamper</em> flips one payload byte per JWT.
+      </p>
+      <code class="call">verifyJWT(jwt, { resolver }, compositeVerifier)</code>
+      <div class="toolbar">
+        <button id="btn-verify-all" disabled>Verify all (composite)</button>
+        <button id="btn-verify-software-only" disabled>Verify all (software-only)</button>
+        <button id="btn-domain-policy" disabled>Domain policy (EIP712)</button>
+        <button id="btn-tamper-all" disabled>Tamper &amp; verify all</button>
+      </div>
+      <div class="step-out" id="verify-out"></div>
+    </div>
+
+    <!-- Log -->
+    <div class="card">
+      <div class="toolbar" style="justify-content: space-between;">
+        <h2>Activity log</h2>
+        <button id="btn-clear-log" class="ghost">Clear</button>
+      </div>
+      <div id="log" style="margin-top: 0.6rem;"><span class="empty">Events appear here, newest first.</span></div>
+    </div>
+
+  </body>
+</html>
